@@ -1,63 +1,75 @@
-﻿using System.IO;
+using System.IO;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
+[RequireComponent(typeof(Health))]
 public class Player : MonoBehaviour
 {
-    private Health health;
-    private int score = 0;
-
+    [SerializeField] private float moveSpeed = 5f;
     [SerializeField] private TextMeshProUGUI scoreText;
+
+    private Health health;
+    private Rigidbody rb;
+    private int score = 0;
 
     public int CurrentHealth => health.CurrentHealth;
     public int CurrentScore => score;
 
-    private string savePath;
+    // Tiedosto Assets-kansiossa, jotta sen voi avata helposti editorissa
+    public static string SavePath => Path.Combine(Application.dataPath, "playerData.json");
 
     private void Awake()
     {
         health = GetComponent<Health>();
-
-        if (health == null)
-            Debug.LogError("Health-komponentti puuttuu Player-objektilta!");
-
-        savePath = Path.Combine(Application.persistentDataPath, "playerdata.json");
+        rb = GetComponent<Rigidbody>();
+        if (rb != null)
+            rb.freezeRotation = true;
     }
 
     private void Start()
     {
         Load();
-        UpdateScoreUI();
     }
 
     private void Update()
     {
+        Keyboard kb = Keyboard.current;
+        if (kb == null) return;
+
         // Testinäppäimet
-        if (Keyboard.current.tKey.wasPressedThisFrame)
-            TakeDamage(1);
-
-        if (Keyboard.current.hKey.wasPressedThisFrame)
-            Heal(1);
-
-        if (Keyboard.current.yKey.wasPressedThisFrame)
-            Save();
+        if (kb.tKey.wasPressedThisFrame) TakeDamage(1);
+        if (kb.hKey.wasPressedThisFrame) Heal(1);
+        if (kb.yKey.wasPressedThisFrame) Save();
     }
 
-    public void TakeDamage(int amount)
+    private void FixedUpdate()
     {
-        health.Modify(-amount);
+        Keyboard kb = Keyboard.current;
+        if (kb == null) return;
+
+        // Liikkuminen WASD / nuolinäppäimet
+        Vector3 dir = Vector3.zero;
+        if (kb.wKey.isPressed || kb.upArrowKey.isPressed) dir.z += 1;
+        if (kb.sKey.isPressed || kb.downArrowKey.isPressed) dir.z -= 1;
+        if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) dir.x += 1;
+        if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) dir.x -= 1;
+
+        Vector3 move = dir.normalized * moveSpeed;
+        if (rb != null)
+            rb.linearVelocity = new Vector3(move.x, rb.linearVelocity.y, move.z);
+        else
+            transform.position += move * Time.fixedDeltaTime;
     }
 
-    public void Heal(int amount)
-    {
-        health.Modify(amount);
-    }
+    public void TakeDamage(int amount) => health.Modify(-amount);
+    public void Heal(int amount) => health.Modify(amount);
 
     public void AddScore(int amount)
     {
         score += amount;
         UpdateScoreUI();
+        Debug.Log("Score: " + score);
     }
 
     private void UpdateScoreUI()
@@ -70,25 +82,27 @@ public class Player : MonoBehaviour
     {
         PlayerData data = new PlayerData(this);
         string json = JsonUtility.ToJson(data, true);
-        File.WriteAllText(savePath, json);
-        Debug.Log("Tallennettu tiedostoon: " + savePath);
+        File.WriteAllText(SavePath, json);
+        Debug.Log("Tallennettu tiedostoon: " + SavePath);
     }
 
     public void Load()
     {
-        if (File.Exists(savePath))
+        if (File.Exists(SavePath))
         {
-            string json = File.ReadAllText(savePath);
+            string json = File.ReadAllText(SavePath);
             PlayerData data = JsonUtility.FromJson<PlayerData>(json);
 
-            // Päivitetään health oikein
-            int deltaHealth = data.health - health.CurrentHealth;
-            health.Modify(deltaHealth);
-
-            // Päivitetään score
+            health.CurrentHealth = data.health;
             score = data.score;
 
-            Debug.Log("Tallennus ladattu.");
+            if (data.position != null && data.position.Length == 3)
+            {
+                transform.position = new Vector3(data.position[0], data.position[1], data.position[2]);
+                if (rb != null) rb.position = transform.position;
+            }
+
+            Debug.Log("Tallennus ladattu: " + SavePath);
         }
         else
         {

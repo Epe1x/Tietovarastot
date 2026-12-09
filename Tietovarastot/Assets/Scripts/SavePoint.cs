@@ -1,40 +1,26 @@
 using UnityEngine;
-using System.IO;
 
+// Tallennuspiste: kun pelaaja menee triggerin sisään, pelin tilatieto
+// (health, score ja sijainti) tallennetaan JSON-tiedostoon.
+[RequireComponent(typeof(SphereCollider))]
 public class SavePoint : MonoBehaviour
 {
-    private string saveFilePath;
-
-    [System.Serializable]
-    public class SaveData
+    private void Reset()
     {
-        public float playerX;
-        public float playerY;
-        public float playerZ;
-    }
-
-    private void Start()
-    {
-        saveFilePath = Application.persistentDataPath + "/savegame.json";
+        // Varmistetaan, että collider on triggeri
+        GetComponent<SphereCollider>().isTrigger = true;
     }
 
     private void OnTriggerEnter(Collider other)
     {
-        if (other.CompareTag("Player"))
+        if (!other.CompareTag("Player"))
+            return;
+
+        Player player = other.GetComponent<Player>();
+        if (player != null)
         {
-            SavePlayerPosition(other.transform.position);
-            Debug.Log("Peli tallennettu!");
+            player.Save();
+            Debug.Log("Peli tallennettu tallennuspisteessä!");
         }
-    }
-
-    void SavePlayerPosition(Vector3 position)
-    {
-        SaveData data = new SaveData();
-        data.playerX = position.x;
-        data.playerY = position.y;
-        data.playerZ = position.z;
-
-        string json = JsonUtility.ToJson(data, true);
-        File.WriteAllText(saveFilePath, json);
     }
 }
